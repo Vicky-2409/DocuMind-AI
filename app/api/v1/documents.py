@@ -2,8 +2,10 @@ from fastapi import APIRouter, BackgroundTasks, Depends, File, UploadFile
 
 from app.api.deps import get_document_service, get_indexing_service
 from app.schemas.document import (
+    DeleteResponse,
     DocumentListResponse,
     DocumentResponse,
+    ReindexResponse,
     UploadDocumentItem,
     UploadResponse,
 )
@@ -66,3 +68,27 @@ def get_document(
     document_service: DocumentService = Depends(get_document_service),
 ) -> DocumentResponse:
     return _to_response(document_service.get_document(doc_id))
+
+
+@router.delete("/{doc_id}", response_model=DeleteResponse)
+def delete_document(
+    doc_id: str,
+    document_service: DocumentService = Depends(get_document_service),
+    indexing_service: IndexingService = Depends(get_indexing_service),
+) -> DeleteResponse:
+    document_service.get_document(doc_id)
+    indexing_service.vector_store.delete_by_doc_id(doc_id)
+    document_service.delete_document(doc_id)
+    return DeleteResponse(id=doc_id)
+
+
+@router.post("/{doc_id}/reindex", response_model=ReindexResponse)
+async def reindex_document(
+    doc_id: str,
+    background_tasks: BackgroundTasks,
+    document_service: DocumentService = Depends(get_document_service),
+    indexing_service: IndexingService = Depends(get_indexing_service),
+) -> ReindexResponse:
+    record = document_service.get_document(doc_id)
+    background_tasks.add_task(indexing_service.reindex_document, doc_id)
+    return ReindexResponse(id=record.id, filename=record.filename, status=record.status)
