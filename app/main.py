@@ -45,6 +45,14 @@ def create_app() -> FastAPI:
     api.include_router(chat.router)
     api.include_router(sources.router)
 
+    @app.get("/health", tags=["Health"])
+    def health():
+        return {
+            "status": "healthy",
+            "service": settings.app_name,
+            "version": settings.app_version,
+        }
+
     app.include_router(api)
     register_exception_handlers(app)
     return app
