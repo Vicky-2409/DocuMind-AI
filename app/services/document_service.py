@@ -59,6 +59,8 @@ class DocumentService:
                 f"File {file.filename} exceeds max size of "
                 f"{self.settings.max_file_size_mb}MB"
             )
+        if not content.startswith(b"%PDF"):
+            raise UploadValidationError(f"File {file.filename} is not a valid PDF")
 
     async def save_uploads(self, files: list[UploadFile]) -> list[DocumentRecord]:
         if not files:
