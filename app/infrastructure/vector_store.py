@@ -29,10 +29,26 @@ class VectorStore:
     def store(self) -> Chroma:
         return self._store
 
-    def add_documents(self, documents: list[Document], ids: list[str]) -> None:
-        self._store.add_documents(documents=documents, ids=ids)
+    def add_documents_in_batches(
+        self,
+        documents: list[Document],
+        ids: list[str],
+        batch_size: int,
+    ) -> None:
+        for start in range(0, len(documents), batch_size):
+            end = start + batch_size
+            batch_docs = documents[start:end]
+            batch_ids = ids[start:end]
+            self._store.add_documents(documents=batch_docs, ids=batch_ids)
+            logger.debug(
+                "Indexed batch %d-%d of %d chunks",
+                start,
+                min(end, len(documents)),
+                len(documents),
+            )
 
     def delete_by_doc_id(self, doc_id: str) -> int:
+        """Delete all chunks belonging to a document. Returns count deleted."""
         collection = self._store._collection
         results = collection.get(where={"doc_id": doc_id})
         ids = results.get("ids", [])
@@ -47,7 +63,16 @@ class VectorStore:
         k: int,
         document_ids: Optional[list[str]] = None,
     ) -> list[tuple[Document, float]]:
-        return self._store.similarity_search_with_relevance_scores(query, k=k)
+        search_kwargs: dict = {"k": k}
+        if document_ids:
+            if len(document_ids) == 1:
+                search_kwargs["filter"] = {"doc_id": document_ids[0]}
+            else:
+                search_kwargs["filter"] = {"doc_id": {"$in": document_ids}}
+
+        return self._store.similarity_search_with_relevance_scores(
+            query, **search_kwargs
+        )
 
     def count_by_doc_id(self, doc_id: str) -> int:
         collection = self._store._collection
