@@ -14,6 +14,8 @@ from app.services.indexing_service import QueryStore
 
 logger = get_logger(__name__)
 
+UNKNOWN_RESPONSE = "I don't know based on the uploaded documents."
+
 
 def _format_context(documents: list[Document]) -> str:
     parts: list[str] = []
@@ -76,22 +78,35 @@ class RAGService:
             document_ids=document_ids,
         )
 
-        sources = _build_sources(scored_docs)
-        confidence = (
-            round(sum(s for _, s in scored_docs) / len(scored_docs), 4)
-            if scored_docs
-            else 0.0
-        )
-        context = _format_context([doc for doc, _ in scored_docs])
-        chat_history = self.memory_manager.get_history_text(session_id)
-
-        prompt = SYSTEM_PROMPT.format(context=context, chat_history=chat_history)
-        messages = [
-            SystemMessage(content=prompt),
-            HumanMessage(content=question),
+        filtered = [
+            (doc, score)
+            for doc, score in scored_docs
+            if score >= self.settings.similarity_threshold
         ]
-        response = self.llm.invoke(messages)
-        answer = str(response.content).strip()
+
+        if not filtered:
+            answer = UNKNOWN_RESPONSE
+            confidence = 0.0
+            sources: list[SourceCitation] = []
+        else:
+            sources = _build_sources(filtered)
+            confidence = round(
+                sum(s for _, s in filtered) / len(filtered),
+                4,
+            )
+            context = _format_context([doc for doc, _ in filtered])
+            chat_history = self.memory_manager.get_history_text(session_id)
+
+            prompt = SYSTEM_PROMPT.format(context=context, chat_history=chat_history)
+            messages = [
+                SystemMessage(content=prompt),
+                HumanMessage(content=question),
+            ]
+            response = self.llm.invoke(messages)
+            answer = str(response.content).strip()
+
+            if not answer:
+                answer = UNKNOWN_RESPONSE
 
         self.memory_manager.add_exchange(session_id, question, answer)
 
