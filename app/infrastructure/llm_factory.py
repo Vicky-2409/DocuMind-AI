@@ -1,4 +1,5 @@
 from langchain_core.language_models.chat_models import BaseChatModel
+from langchain_community.chat_models import ChatOllama
 from langchain_openai import ChatOpenAI
 
 from app.config import Settings
@@ -35,6 +36,14 @@ def create_llm(settings: Settings) -> BaseChatModel:
         return ChatOpenAI(
             model=settings.openai_model,
             api_key=settings.openai_api_key,
+            temperature=0,
+        )
+
+    if settings.llm_provider == "ollama":
+        logger.info("Using Ollama model: %s", settings.ollama_model)
+        return ChatOllama(
+            base_url=settings.ollama_base_url,
+            model=settings.ollama_model,
             temperature=0,
         )
 
