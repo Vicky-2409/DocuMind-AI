@@ -7,7 +7,7 @@ from threading import Lock
 from app.config import Settings
 from app.core.exceptions import IndexingError
 from app.core.logging import LogContext, get_logger
-from app.domain.models import DocumentStatus, QueryRecord
+from app.domain.models import DocumentStatus, QueryRecord, SourceCitation
 from app.infrastructure.chunker import split_documents
 from app.infrastructure.pdf_loader import extract_pages, pages_to_documents
 from app.infrastructure.vector_store import VectorStore
@@ -44,9 +44,11 @@ class IndexingService:
         self.settings = settings
         self.document_service = document_service
         self.vector_store = vector_store
+        self._semaphore = asyncio.Semaphore(settings.indexing_concurrency)
 
     async def index_document(self, doc_id: str) -> None:
-        await asyncio.to_thread(self._index_document_sync, doc_id)
+        async with self._semaphore:
+            await asyncio.to_thread(self._index_document_sync, doc_id)
 
     def _index_document_sync(self, doc_id: str) -> None:
         log = LogContext(logger, doc_id=doc_id)
@@ -70,7 +72,11 @@ class IndexingService:
             chunks = split_documents(page_docs, self.settings)
 
             chunk_ids = [f"{doc_id}_{uuid.uuid4().hex[:12]}" for _ in chunks]
-            self.vector_store.add_documents(chunks, chunk_ids)
+            self.vector_store.add_documents_in_batches(
+                chunks,
+                chunk_ids,
+                self.settings.embedding_batch_size,
+            )
 
             record.status = DocumentStatus.INDEXED
             record.page_count = len(pages)
