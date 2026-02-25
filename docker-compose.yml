@@ -28,3 +28,17 @@ services:
       timeout: 10s
       retries: 3
       start_period: 120s
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: documind-ollama
+    profiles:
+      - local-llm
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    restart: unless-stopped
+
+volumes:
+  ollama_data:
